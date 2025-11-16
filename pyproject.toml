@@ -1,0 +1,17 @@
+[project]
+name = "25-2-industry-academia"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "datasets>=4.4.1",
+    "pandas>=2.3.3",
+    "polars>=1.35.2",
+    "pymysql>=1.1.2",
+    "sqlalchemy>=2.0.44",
+    "tqdm>=4.66.5",
+    "pyarrow>=17.0.0",
+    "seaborn>=0.13.2",
+    "dask>=2025.11.0",
+]

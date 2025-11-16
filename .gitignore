@@ -1,0 +1,16 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+dataset/
+Eodqjf.ipynb
+proxy.ipynb
+docs/research-ideation.md
+docs/table-spec.md
+AGENTS.md
