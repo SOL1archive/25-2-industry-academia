@@ -102,6 +102,12 @@ def _parse_args() -> argparse.Namespace:
         default=10_000,
         help="Batch size for database-backed processing (default: 10,000 students per batch).",
     )
+    parser.add_argument(
+        "--process-in-clause-limit",
+        type=int,
+        default=1_000,
+        help="Maximum number of IDs per SQL IN clause for database-backed processing (default: 1,000).",
+    )
     return parser.parse_args()
 
 
@@ -124,6 +130,7 @@ def _run_processing(args: argparse.Namespace) -> None:
         sampling_tables=args.sampling_tables,
         database_url=process_database_url,
         batch_size=args.process_batch_size,
+        in_clause_limit=args.process_in_clause_limit,
     )
     strategy_cls = get_processing_strategy(args.process_target, args.process_source)
     print(

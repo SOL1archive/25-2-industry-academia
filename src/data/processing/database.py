@@ -32,8 +32,9 @@ class DatabaseProcessingStrategy(ABC):
             self._detect_student_columns()
         )
         self.batch_size = max(1, config.batch_size)
+        self.in_clause_limit = max(1, config.in_clause_limit)
         self._log(
-            f"Initialized (database={config.database_url}, batch_size={self.batch_size}, output_dir={self.dataset_dir})"
+            f"Initialized (database={config.database_url}, batch_size={self.batch_size}, in_clause_limit={self.in_clause_limit}, output_dir={self.dataset_dir})"
         )
 
     def _log(self, message: str) -> None:
@@ -85,10 +86,11 @@ class DatabaseProcessingStrategy(ABC):
             yield batch
             last_id = batch[-1]
 
-    @staticmethod
-    def _student_filter(batch: List[int]) -> str:
-        ids = ",".join(str(i) for i in batch)
-        return f"({ids})"
+    def _student_filters(self, batch: List[int]) -> Iterator[str]:
+        for i in range(0, len(batch), self.in_clause_limit):
+            chunk = batch[i : i + self.in_clause_limit]
+            ids = ",".join(str(val) for val in chunk)
+            yield f"({ids})"
 
     def _materialize(self, df: pl.DataFrame) -> Path:
         output_path = (
@@ -203,19 +205,19 @@ class ProxyFeaturesDbStrategy(DatabaseProcessingStrategy):
         """
         batches: list[pl.DataFrame] = []
         for batch in self._student_batches():
-            filter_clause = self._student_filter(batch)
             self._log(f"Processing {len(batch)} students (IDs {batch[0]}..{batch[-1]})")
-            query = build_query(filter_clause)
-            df = self._execute_query(query)
-            if not df.is_empty():
-                batches.append(
-                    df.with_columns(
-                        [
-                            pl.col("problem_reattempt_rate").fill_null(0.0),
-                            pl.col("gave_up_ratio").fill_null(0.0),
-                        ]
+            for filter_clause in self._student_filters(batch):
+                query = build_query(filter_clause)
+                df = self._execute_query(query)
+                if not df.is_empty():
+                    batches.append(
+                        df.with_columns(
+                            [
+                                pl.col("problem_reattempt_rate").fill_null(0.0),
+                                pl.col("gave_up_ratio").fill_null(0.0),
+                            ]
+                        )
                     )
-                )
         if not batches:
             return pl.DataFrame(
                 {
@@ -230,6 +232,66 @@ class ProxyFeaturesDbStrategy(DatabaseProcessingStrategy):
                 }
             )
         return pl.concat(batches).sort("student_id")
+
+
+class RetryReviewDbStrategy(DatabaseProcessingStrategy):
+    name = "retry_review"
+
+    def build_frame(self) -> pl.DataFrame:
+        def build_query(filter_clause: str) -> str:
+            return f"""
+        WITH attempt_counts AS (
+            SELECT
+                sw.student_id AS student_id,
+                wp.problem_id AS problem_id,
+                COUNT(*) AS attempt_count
+            FROM student_worksheet_scoring sws
+            INNER JOIN student_worksheet sw
+                ON sws.student_worksheet_id = sw.id
+            INNER JOIN worksheet_problem wp
+                ON sws.worksheet_problem_id = wp.id
+            WHERE sw.student_id IN {filter_clause}
+            GROUP BY sw.student_id, wp.problem_id
+        )
+        SELECT
+            student_id,
+            COUNT(*) AS unique_problems_attempted,
+            SUM(CASE WHEN attempt_count > 1 THEN 1 ELSE 0 END) AS problems_reattempted,
+            SUM(CASE WHEN attempt_count > 1 THEN attempt_count - 1 ELSE 0 END) AS retry_cnt
+        FROM attempt_counts
+        GROUP BY student_id;
+        """
+
+        batches: list[pl.DataFrame] = []
+        for batch in self._student_batches():
+            self._log(
+                f"Processing retry/review for {len(batch)} students (IDs {batch[0]}..{batch[-1]})"
+            )
+            for filter_clause in self._student_filters(batch):
+                query = build_query(filter_clause)
+                df = self._execute_query(query)
+                if not df.is_empty():
+                    batches.append(df)
+
+        if not batches:
+            return pl.DataFrame(
+                {
+                    "student_id": pl.Series([], dtype=pl.Int64),
+                    "unique_problems_attempted": pl.Series([], dtype=pl.Int64),
+                    "problems_reattempted": pl.Series([], dtype=pl.Int64),
+                    "retry_cnt": pl.Series([], dtype=pl.Int64),
+                    "reviewing_rate": pl.Series([], dtype=pl.Float64),
+                }
+            )
+
+        df_all = pl.concat(batches)
+        df_all = df_all.with_columns(
+            pl.when(pl.col("unique_problems_attempted") > 0)
+            .then(pl.col("problems_reattempted") / pl.col("unique_problems_attempted"))
+            .otherwise(0.0)
+            .alias("reviewing_rate")
+        )
+        return df_all.sort("student_id")
 
 
 class ChapterScoreDbStrategy(DatabaseProcessingStrategy):
@@ -290,14 +352,14 @@ class ChapterScoreDbStrategy(DatabaseProcessingStrategy):
         """
         batches: list[pl.DataFrame] = []
         for batch in self._student_batches():
-            filter_clause = self._student_filter(batch)
             self._log(
                 f"Processing chapter scores for {len(batch)} students (IDs {batch[0]}..{batch[-1]})"
             )
-            query = build_query(filter_clause)
-            df = self._execute_query(query)
-            if not df.is_empty():
-                batches.append(df)
+            for filter_clause in self._student_filters(batch):
+                query = build_query(filter_clause)
+                df = self._execute_query(query)
+                if not df.is_empty():
+                    batches.append(df)
         if not batches:
             return pl.DataFrame(
                 {

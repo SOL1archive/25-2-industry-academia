@@ -344,6 +344,7 @@ class ProcessingConfig:
     database_url: str | None = None
     connect_args: Dict[str, Any] = field(default_factory=dict)
     batch_size: int = 10_000
+    in_clause_limit: int = 1_000
 
     @classmethod
     def from_inputs(
@@ -362,6 +363,7 @@ class ProcessingConfig:
         database_url: str | None = None,
         connect_args: Dict[str, Any] | None = None,
         batch_size: int = 10_000,
+        in_clause_limit: int = 1_000,
     ) -> "ProcessingConfig":
         dataset_dir_path = Path(dataset_dir or "dataset").expanduser().resolve()
         output_path_resolved = (
@@ -384,4 +386,5 @@ class ProcessingConfig:
             database_url=database_url,
             connect_args=dict(connect_args or {}),
             batch_size=batch_size,
+            in_clause_limit=in_clause_limit,
         )

@@ -6,6 +6,7 @@ from .database import (
     ChapterScoreDbStrategy,
     DatabaseProcessingStrategy,
     ProxyFeaturesDbStrategy,
+    RetryReviewDbStrategy,
 )
 from .proxy import ProxyFeaturesStrategy
 from .stop_rate import StopRateDbStrategy, StopRateStrategy
@@ -25,6 +26,7 @@ from .time_investment import (
     WorksheetAvgDurationStrategy,
 )
 from .time_features import TimeFeaturesDbStrategy, TimeFeaturesStrategy
+from .retry_review import RetryReviewStrategy
 
 PROCESSING_TARGETS: dict[str, dict[str, type]] = {
     ProxyFeaturesStrategy.name: {
@@ -64,6 +66,10 @@ PROCESSING_TARGETS: dict[str, dict[str, type]] = {
         "parquet": TimeFeaturesStrategy,
         "database": TimeFeaturesDbStrategy,
     },
+    RetryReviewStrategy.name: {
+        "parquet": RetryReviewStrategy,
+        "database": RetryReviewDbStrategy,
+    },
 }
 
 
@@ -86,6 +92,7 @@ __all__ = [
     "ChapterScoreStrategy",
     "ProxyFeaturesDbStrategy",
     "ChapterScoreDbStrategy",
+    "RetryReviewDbStrategy",
     "StopRateStrategy",
     "StopRateDbStrategy",
     "StudentProblemViewStrategy",
@@ -99,6 +106,7 @@ __all__ = [
     "WorksheetAvgDurationDbStrategy",
     "TimeFeaturesStrategy",
     "TimeFeaturesDbStrategy",
+    "RetryReviewStrategy",
     "PROCESSING_TARGETS",
     "get_processing_strategy",
     "AVAILABLE_PROCESSING_TARGETS",
